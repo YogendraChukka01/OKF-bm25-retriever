@@ -785,53 +785,197 @@ FILES = {
         for /f "delims=" %%I in ('powershell.exe -NoProfile -Command "%TINY_RAG_LOOKUP%"') do set "TINY_RAG_PYTHON=%%I"
         exit /b
     """,
-    "README.md": """\
+    "README.md": r"""\
         # Tiny RAG + OKF
 
-        A Python 3.10+ research prototype with a fictional student equipment desk corpus.
-        The startup loader admits active files through their stale_after date, inclusive.
-        Restart the CLI to pick up corpus edits. Each query ranks matching files
-        with in-memory BM25+ and boosts titles that occur as a phrase in the question.
-        A term present in at least 80% of the corpus and at least ten documents
-        cannot qualify a file on its own. The retriever chooses one seed and follows
-        its explicit outgoing relative Markdown links to eligible documents.
+        **Ask a question about a folder of Markdown files and get an answer with file citations.**
 
-        Run these commands from the directory containing setup_project.py.
+        Tiny RAG + OKF is a Python research prototype for **retrieval-augmented generation (RAG)**. It uses **Open Knowledge Format (OKF)** files with YAML metadata and explicit Markdown links. BM25+ keyword ranking finds the best starting file, and one-hop link traversal brings in directly connected rules or exceptions. The index lives in memory and needs no vector database.
 
-            python setup_project.py
-            python -m pip install -r requirements.txt
-            python benchmark.py
-            python app.py
+        Try it with the included fictional student equipment desk. Ask about the camera loan period and its weekend exception to see why the links matter.
 
-        On Windows, run-python.cmd can use the installed Codex Python bundle or an
-        installed Python from PATH. Set TINY_RAG_PYTHON to a Python executable path
-        to choose it explicitly. Install the requirements for that interpreter
-        if using your own Python.
+        ## Quick start
 
-        For Gemini, fill in GEMINI_API_KEY in the project's gitignored .env file.
-        An environment variable takes precedence over a value in .env. If no key
-        is configured, the app uses the deterministic keyword mock by default.
-        Use --live for a hidden key prompt or --offline to force the mock.
-        The default requested model is gemini-3.5-flash-lite.
-        GEMINI_MODEL can override the requested ID. The CLI displays the served
-        model version when Gemini returns it.
+        Use Python **3.10 or newer**. With `setup_project.py` in your working folder, run the four commands below. The installer creates the project beside itself and preserves existing regular files.
 
-        Gemini selects evidence passages using structured output. The app checks
-        every selected ID before displaying the source text with its filename.
-        Grounding here guarantees the provenance of the displayed text. Passage
-        selection can still omit relevant evidence or include irrelevant text.
-        Offline output exercises retrieval and citations through keyword overlap.
-        For queries with multiple keywords, a linked passage needs at least two
-        shared terms to be cited by the mock.
+        ```sh
+        python setup_project.py
+        python -m pip install -r requirements.txt
+        python benchmark.py --offline
+        python app.py --offline
+        ```
 
-        The benchmark prints timings in milliseconds to six decimal places.
-        It reports the one-time build, per-question retrieval and generation,
-        end-to-end latency, and retrieval median, p95 and maximum. The 10 ms
-        target applies to warm retrieval p95 for this sample corpus.
+        At the app prompt, try **“What is the camera checkout loan period and weekend exception?”** Type `/quit` to exit. Offline mode runs locally without a Gemini account or API key once the dependencies are installed.
 
-        Run benchmark_files.py to test temporary corpora at multiple sizes. Its
-        quality summary reports retrieval, facts and citations, and abstention
-        separately. The file benchmark uses the offline mock.
+        <details>
+        <summary>Windows PowerShell with the Codex Python bundle</summary>
+
+        If you already have this project open in Codex and its local dependencies are installed, launch the app with `.\run-python.cmd app.py --offline`. If the bundled interpreter needs the dependencies, run these commands from the project folder.
+
+        ```powershell
+        .\run-python.cmd -m pip install -r requirements.txt --target .tiny-rag-deps
+        .\run-python.cmd app.py --offline
+        ```
+
+        To choose your own Python executable, set `TINY_RAG_PYTHON` to its path. Install the requirements into that interpreter’s environment.
+
+        </details>
+
+        ## How it works
+
+        ![Tiny RAG + OKF flow. On startup, eligible Markdown files become an in-memory index. Each question retrieves one starting file and follows its direct links. Gemini or the offline mock selects passages, then the CLI prints citations and timings.](architecture.svg)
+
+        1. **Load eligible files.** The loader validates YAML frontmatter and indexes files with `status: active` through their `stale_after` date, inclusive.
+        2. **Rank the question.** BM25+ scores informative keyword matches and gives a boost when a file’s title appears as a phrase in the question. The top-ranked file is the **seed**.
+        3. **Follow direct links.** The retriever keeps the seed and follows its outgoing Markdown links to other eligible files. A link to an exception can bring in evidence even when that exception ranks lower on its own.
+        4. **Select and cite passages.** Gemini returns passage IDs. The app validates the IDs and prints the corresponding source text with filenames. The offline mock selects passages by keyword overlap. When no passages are retrieved, the app abstains without calling Gemini.
+
+        The sample camera query retrieves [`camera_checkout.md`](knowledge/camera_checkout.md) first. Its link brings in [`weekend_exception.md`](knowledge/weekend_exception.md). The answer cites both files for the standard **48-hour** loan and the **Monday at 10 a.m.** deadline for Friday checkouts.
+
+        ## Use live Gemini
+
+        1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
+        2. In the project’s Git-ignored `.env` file, add the key after `GEMINI_API_KEY=`.
+        3. Run one question to confirm the setup.
+
+        ```sh
+        python app.py --live "When does the equipment desk open?"
+        ```
+
+        With the Windows launcher, use `.\run-python.cmd app.py --live "When does the equipment desk open?"`. A successful response prints the cited answer and the served model when Gemini supplies it.
+
+        The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `.env` to override it. Shell environment variables take precedence over `.env`. Without a configured key, `--live` prompts for one with hidden input and the default mode uses the offline mock. Use `--offline` to force the mock even when a key is configured.
+
+        ## Add your own knowledge
+
+        Create a `.md` file in [`knowledge/`](knowledge/) and restart the CLI so it rebuilds the index. Use the five frontmatter fields shown below. To connect a rule and its exception, use a relative Markdown link. The target can include a heading fragment. Linked files still need to be active and fresh.
+
+        ```markdown
+        ---
+        type: rule
+        title: Camera checkout
+        status: active
+        stale_after: 2099-12-31
+        tags: [camera, checkout]
+        ---
+
+        The standard camera loan lasts 48 hours.
+
+        See the [weekend exception](./weekend_exception.md#weekend-exception).
+        ```
+
+        In live mode, the app sends the question and retrieved passages to Gemini. Use offline mode for files you want to keep local.
+
+        ## Benchmarks
+
+        | Command | What it measures |
+        | --- | --- |
+        | `python benchmark.py --offline` | Four questions on the original sample corpus, using the local mock |
+        | `python benchmark.py --live` | The same questions with live Gemini for cases that retrieve evidence |
+        | `python benchmark_files.py` | Retrieval, answer facts and citations, and abstention on temporary Markdown corpora of 9, 100, and 1,000 files |
+
+        On Windows, you can replace `python` in these commands with `.\run-python.cmd`.
+
+        ### Verified results
+
+        Local Windows run on the fictional sample corpus and synthetic scale-test files.
+
+        | Test | Cases passed | Warm retrieval p95 |
+        | --- | ---: | ---: |
+        | Standard offline benchmark | 4/4 | 0.042 ms |
+        | File benchmark, 9 files | 10/10 | 0.048 ms |
+        | File benchmark, 100 files | 10/10 | 0.100 ms |
+        | File benchmark, 1,000 files | 10/10 | 0.062 ms |
+        | Live Gemini benchmark | 4/4 | 0.089 ms |
+
+        - **Warm retrieval p95** is the time within which 95% of measured lookups finished after the index had been built. The target is **under 10 ms**.
+        - **Load and build** is a startup cost. In the 1,000-file run, the median was about **693 ms**.
+        - **Live generation** is measured separately. The two Gemini requests in that run took **2.73 s** and **5.65 s**. Cases with no retrieved evidence abstained locally.
+
+        The timing loops repeat a fixed set of questions. The pass counts describe this test suite. Accuracy on new documents and questions is unmeasured, and selecting a source passage can still miss relevant evidence.
+
+        ## Project map
+
+        | File | Purpose |
+        | --- | --- |
+        | [`setup_project.py`](setup_project.py) | Recreates the project files in a fresh folder |
+        | [`app.py`](app.py) and [`pipeline.py`](pipeline.py) | Command-line app and per-stage timing |
+        | [`okf_loader.py`](okf_loader.py) and [`retriever.py`](retriever.py) | File filtering, keyword ranking, and direct links |
+        | [`generator.py`](generator.py) | Gemini and offline passage selection with citations |
+        | [`benchmark.py`](benchmark.py) and [`benchmark_files.py`](benchmark_files.py) | Standard and larger-corpus tests |
+        | [`architecture.svg`](architecture.svg) | Downloadable pipeline diagram |
+    """,
+    "architecture.svg": r"""\
+        <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="545" viewBox="0 0 1000 545" role="img" aria-labelledby="title desc">
+          <title id="title">How Tiny RAG + OKF works</title>
+          <desc id="desc">At startup, the loader validates Markdown metadata, excludes deprecated and stale files, and builds an in-memory BM25+ index. For each question, it ranks matching files, follows the top file's outgoing links, selects passages with Gemini or the local mock, and prints citations and timings. Without retrieved evidence, the app abstains locally.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0 0 10 5 0 10z" fill="#49747a"/>
+            </marker>
+            <style>
+              text { font-family: system-ui, "Segoe UI", Arial, sans-serif; fill: #142935; }
+              .title { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+              .subtitle { font-size: 17px; fill: #3c5964; }
+              .section { font-size: 18px; font-weight: 700; fill: #205459; }
+              .heading { font-size: 19px; font-weight: 700; }
+              .detail { font-size: 15px; fill: #3c5964; }
+              .note { font-size: 15px; fill: #245459; }
+              .card { fill: #fff; stroke: #bdcdd1; stroke-width: 1.25; }
+              .output { fill: #e6f4ef; stroke: #77aaa0; }
+              .edge { fill: none; stroke: #49747a; stroke-width: 2; marker-end: url(#arrow); }
+              .index-edge { stroke-dasharray: 4 5; stroke-linecap: round; stroke-linejoin: round; }
+            </style>
+          </defs>
+
+          <rect width="1000" height="545" rx="22" fill="#f6faf9"/>
+          <text x="40" y="61" class="title">How Tiny RAG + OKF works</text>
+          <text x="41" y="88" class="subtitle">From Markdown files to an answer with citations</text>
+
+          <rect x="36" y="111" width="928" height="144" rx="16" fill="#eaf2f1"/>
+          <text x="56" y="141" class="section">At startup</text>
+          <rect x="58" y="155" width="260" height="80" rx="11" class="card"/>
+          <text x="74" y="181" class="heading">Read OKF files</text>
+          <text x="74" y="205" class="detail">Markdown, YAML metadata</text>
+          <text x="74" y="224" class="detail">and direct links</text>
+          <path class="edge" d="M318 195 H365"/>
+          <rect x="370" y="155" width="260" height="80" rx="11" class="card"/>
+          <text x="386" y="181" class="heading">Filter the corpus</text>
+          <text x="386" y="205" class="detail">Keep active files through</text>
+          <text x="386" y="224" class="detail">their freshness date</text>
+          <path class="edge" d="M630 195 H677"/>
+          <rect x="682" y="155" width="260" height="80" rx="11" class="card output"/>
+          <text x="698" y="181" class="heading">Build the BM25+ index</text>
+          <text x="698" y="205" class="detail">Store keyword data in memory</text>
+          <text x="698" y="224" class="detail">for later questions</text>
+
+          <rect x="36" y="283" width="928" height="222" rx="16" fill="#eaf2f1"/>
+          <text x="56" y="313" class="section">For each question</text>
+          <path class="edge index-edge" d="M812 235 V267 H24 V389 H54"/>
+          <rect x="58" y="334" width="197" height="110" rx="11" class="card"/>
+          <text x="73" y="365" class="heading">Rank the files</text>
+          <text x="73" y="391" class="detail">Use keyword and title</text>
+          <text x="73" y="411" class="detail">matches to choose a seed</text>
+          <path class="edge" d="M255 389 H282"/>
+          <rect x="287" y="334" width="197" height="110" rx="11" class="card"/>
+          <text x="302" y="365" class="heading">Follow direct links</text>
+          <text x="302" y="391" class="detail">Keep the seed and its</text>
+          <text x="302" y="411" class="detail">eligible linked files</text>
+          <path class="edge" d="M484 389 H511"/>
+          <rect x="516" y="334" width="197" height="110" rx="11" class="card"/>
+          <text x="531" y="365" class="heading">Select passages</text>
+          <text x="531" y="391" class="detail">Gemini with a key or</text>
+          <text x="531" y="411" class="detail">keyword matching offline</text>
+          <path class="edge" d="M713 389 H740"/>
+          <rect x="745" y="334" width="197" height="110" rx="11" class="card output"/>
+          <text x="760" y="365" class="heading">Print the answer</text>
+          <text x="760" y="391" class="detail">Source passages, file</text>
+          <text x="760" y="411" class="detail">citations and timings</text>
+          <text x="58" y="477" class="note">
+            <tspan font-weight="700">No retrieved evidence?</tspan>
+            <tspan> The app abstains locally without calling Gemini.</tspan>
+          </text>
+        </svg>
     """,
 }
 
