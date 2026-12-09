@@ -1,0 +1,5 @@
+rank-bm25==0.2.2
+PyYAML>=6.0.2,<7
+google-genai>=1.30,<3
+python-dotenv>=1,<2
+markdown-it-py>=4.3,<5
