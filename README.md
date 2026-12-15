@@ -2,9 +2,9 @@
 
 **Ask a question about a folder of Markdown files and get an answer with file citations.**
 
-Tiny RAG + OKF is a Python research prototype for **retrieval-augmented generation (RAG)**. It uses **Open Knowledge Format (OKF)** files with YAML metadata and explicit Markdown links. BM25+ keyword ranking finds the best starting file, and one-hop link traversal brings in directly connected rules or exceptions. The index lives in memory and needs no vector database.
+Tiny RAG + OKF is a Python research prototype for **retrieval-augmented generation (RAG)**. It uses an **OKF-style Markdown format** with project-specific YAML fields and explicit links. BM25+ keyword ranking finds the best starting file, and one-hop link traversal brings in directly connected rules or exceptions. The index lives in memory and needs no vector database.
 
-Try it with the included fictional student equipment desk. Ask about the camera loan period and its weekend exception to see why the links matter.
+**Offline example:** Ask the included fictional equipment desk about a Friday camera checkout. The [standard rule](knowledge/camera_checkout.md) allows 48 hours; the [linked exception](knowledge/weekend_exception.md) changes the deadline to Monday at 10 a.m. The example shows why following a link can matter more than ranking the first result alone.
 
 ## Quick start
 
